@@ -30,6 +30,10 @@ nothing here talks to the TV directly; Supabase and the hub carry it:
   A hub deploy closes the stream (`link: java.io.EOFException` in logcat, then `link: connected`
   about 13 s later), and commands in that gap answer `the TV is off, or its app is not connected`
   while the TV is on; `bin/tv shell dumpsys power | grep mWakefulness` tells the two apart.
+  The hub asks the Pi that question itself: each "not connected" answer (at most one a minute) writes
+  a `link` row, the Pi reads the power, and a TV that is on with the app still unconnected 45 s later
+  is reported as `[tv] the TV is on but its app has not connected to the hub` (data-layer
+  `src/tvHome.ts`). The app connecting answers the probe, so a deploy's gap reports nothing.
 
 ## What it can do
 
@@ -90,5 +94,5 @@ arrows, select) is the Pi's too: data-layer `tvHome.ts` runs `bin/tv key` over a
 row, and the hub leaves `power`, `key`, `sleep` and `check` rows alone. The Pi also presses OK on Prime Video's "Who's
 watching?" picker after an `open` or `launch` into Prime (WATCHING.md § Prime's profile picker). While the TV is off the app is not running:
 `open`, `launch` and `input` wait for the Pi to wake it, `key` and setting a `sleep` answer `the TV is off`, and anything
-else answers `the TV is off, or its app is not connected to the hub` (the hub cannot tell which). Screenshots stay with `bin/tv` over adb, so
+else answers `the TV is off, or its app is not connected to the hub` (the hub cannot tell which; its `link` probe has the Pi tell, above). Screenshots stay with `bin/tv` over adb, so
 the orchestrator hands them to a session, which has the `tv` skill.
