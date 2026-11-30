@@ -86,6 +86,33 @@ retry for about 15 s before the app gives up and logs it.
 `input` (`hdmi` 1-4) opens TCL's passthrough input the way `bin/tv input` does. The PlayStation 5 is
 HDMI 2 (CEC reports it on port 2). It wakes the TV first, like `open`.
 
+## Failures
+
+Every failure in the app goes to the ops responder through the hub's `/api/clientlog`, as a `src: tv`
+line (`app/…/Report.java`; status-hub `lib/clientfail.js` decides which lines are failures). Lines wait
+in the app's preferences until the hub has answered 2xx for them, and are sent after each new line and
+whenever TvLink's stream connects. `fail` lines (`level: error`) are raised as incidents; `warn` lines
+are failures the app outlasts by itself and are counted, raised only past their watch; plain lines are
+only stored in `client_log`. Logcat shows each one as `report: {...}` under the `TvCompanion` tag.
+
+| `ev` | level | what happened |
+|---|---|---|
+| `link-down` | warn, or plain with `screen: off` | the stream dropped or would not connect, once per outage; with the screen off it is standby (POWER.md) |
+| `link-restored` | plain | the stream is back, with `down_s` |
+| `link-refused` | error | the hub answered the stream with a 4xx (a token it no longer takes), once per outage |
+| `link-no-token` | error | no hub token pushed; once per process |
+| `answer-lost` | error | a command's answer to `/api/tv/result` still failed after about 15 s, so its caller timed out |
+| `plays-no-grant` | error | no notification-listener grant: nothing is logged to the play log (WATCHING.md § The play log) |
+| `play-held` / `play-refused` / `play-dropped` | warn / error / error | the play log's queue (WATCHING.md § The play log) |
+| `guide-load-failed`, `guide-open-failed`, `guide-image-failed` | error | the TV Guide's shelves, a card's open, a thumbnail (once per url per process) |
+| `wall-load-failed`, `wall-renderer-gone` | warn | the wall (`Hub`) retrying a load, or replacing a dead renderer |
+| `wall-no-token`, `sidebar-no-token` | error | the wall or the sidebar has no hub token |
+| `boot-no-secure-settings` | error | the WRITE_SECURE_SETTINGS grant is missing, so wireless debugging is not turned back on at boot |
+
+A hub 5xx is spelled `HTTP 5xx` in a line and dropped at the hub, which reported its own failure. With no
+token, or one the hub refuses, nothing can be sent: the lines wait, and the hub's `link` probe (above)
+reports a TV that is on with its app not connected.
+
 ## What it cannot do, and why
 
 An app cannot turn the TV off or on (`goToSleep` is a system permission), so `power` is the Pi's

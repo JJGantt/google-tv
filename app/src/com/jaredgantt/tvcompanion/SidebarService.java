@@ -36,6 +36,7 @@ public class SidebarService extends Service {
         String token = Config.token(this);
         if (token == null) {
             Log.e(BootReceiver.TAG, "sidebar: no hub token configured");
+            Report.fail(this, "sidebar-no-token");
             stopSelf();
             return START_NOT_STICKY;
         }

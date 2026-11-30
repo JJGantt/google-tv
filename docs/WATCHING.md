@@ -25,6 +25,14 @@ position seen. The hub writes data-layer's `tv_plays` (00203), and links a play 
 followed in the previous three minutes (status-hub `lib/tvplay.js`), which is where `url` and `video_id`
 come from; a play he started himself has only the app's title and channel.
 
+No post is dropped. Each is queued in the app's preferences, stamped with when it happened (`at`, which
+the hub uses as the play's time, status-hub `lib/tvplay.js` `playTime`), and leaves the queue only once
+the hub answers 200. A post still failing after about 15 s of retries stays at the head and the queue
+waits, reported once as `play-held` (a `warn`), until the next post or TvLink's stream connecting again
+sends it; a 400 is reported as `play-refused` and dropped. The queue holds 500, oldest dropped
+(`play-dropped`, an error). Without the notification-listener grant nothing is logged, which is reported
+as `plays-no-grant` at every start of the app (VOICE.md § Failures).
+
 It records every app, whoever started it, so it is the record of what he watched in Netflix and Prime as
 well as YouTube, and what keeps a pick from repeating. It cannot see his phone: what he watches there
 reaches only YouTube's own `history`.

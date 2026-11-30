@@ -18,6 +18,7 @@ public class BootReceiver extends BroadcastReceiver {
             Log.i(TAG, "boot: adb_wifi_enabled=1 -> " + ok);
         } catch (SecurityException e) {
             Log.e(TAG, "boot: WRITE_SECURE_SETTINGS not granted", e);
+            Report.fail(context, "boot-no-secure-settings", "error", String.valueOf(e));
         }
         // Voice control's connection to the hub (docs/VOICE.md).
         context.startForegroundService(new Intent(context, TvLink.class));

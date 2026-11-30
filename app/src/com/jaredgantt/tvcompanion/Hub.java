@@ -87,6 +87,8 @@ public class Hub extends Activity {
             if (!req.isForMainFrame()) return;
             // A hub deploy drops it for about 13 s; back off from there so a long outage costs little.
             Log.e(BootReceiver.TAG, String.format("hub: load failed (%s), retrying in %ds", err.getDescription(), h.retryMs / 1000));
+            // Retried with backoff, so counted rather than raised.
+            Report.warn(h, "wall-load-failed", "error", String.valueOf(err.getDescription()), "retry_s", h.retryMs / 1000);
             h.main.removeCallbacks(h.retry);
             h.main.postDelayed(h.retry, h.retryMs);
             h.retryMs = Math.min(h.retryMs * 2, RETRY_MAX_MS);
@@ -96,6 +98,7 @@ public class Hub extends Activity {
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
             // The renderer died (killed for memory, or crashed). The view is unusable now; replace it.
             Log.e(BootReceiver.TAG, String.format("hub: renderer gone (crash=%b), reloading", detail.didCrash()));
+            Report.warn(h, "wall-renderer-gone", "crash", detail.didCrash());
             h.root.removeView(h.view);
             h.view.destroy();
             h.create();
@@ -118,6 +121,7 @@ public class Hub extends Activity {
         String token = Config.token(this);
         if (token == null) {
             Log.e(BootReceiver.TAG, "hub: no hub token configured");
+            Report.fail(this, "wall-no-token");
             return;
         }
         view.loadUrl(Config.WALL, Collections.singletonMap("X-Hub-Token", token));

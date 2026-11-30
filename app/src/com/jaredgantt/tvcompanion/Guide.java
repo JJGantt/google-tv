@@ -90,6 +90,7 @@ public class Guide extends Activity {
                 runOnUiThread(() -> draw(list));
             } catch (Exception e) {
                 Log.e(BootReceiver.TAG, "guide: load: " + e);
+                Report.fail(this, "guide-load-failed", "error", String.valueOf(e.getMessage() != null ? e.getMessage() : e));
             }
         }, "guide-load").start();
     }
@@ -100,7 +101,8 @@ public class Guide extends Activity {
             c.setRequestProperty("X-Hub-Token", String.valueOf(Config.token(this)));
             c.setConnectTimeout(10_000);
             c.setReadTimeout(15_000);
-            if (c.getResponseCode() != 200) throw new Exception(url + " " + c.getResponseCode());
+            // "HTTP 502" is how the hub's own reported 5xx is recognised (status-hub lib/clientfail.js).
+            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode() + " " + url);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             try (InputStream in = c.getInputStream()) {
                 byte[] buf = new byte[8192];
@@ -176,7 +178,7 @@ public class Guide extends Activity {
             bp.setMargins(0, 12, 12, 0);
             thumb.addView(badge, bp);
             new Thread(() -> {
-                Bitmap bm = badge(site);
+                Bitmap bm = badge(this, site);
                 if (bm != null) runOnUiThread(() -> badge.setImageBitmap(bm));
             }, "guide-badge").start();
         }
@@ -236,17 +238,17 @@ public class Guide extends Activity {
 
         String image = it.optString("image");
         if (!image.isEmpty() && !"null".equals(image)) new Thread(() -> {
-            Bitmap bm = fetch(image);
+            Bitmap bm = fetch(this, image);
             if (bm != null) runOnUiThread(() -> img.setImageBitmap(bm));
         }, "guide-image").start();
         return card;
     }
 
     /** The site's icon with a white rim following its outline, fetched once per run of the app. */
-    private static Bitmap badge(String site) {
+    private static Bitmap badge(android.content.Context ctx, String site) {
         Bitmap b = BADGES.get(site);
         if (b != null) return b;
-        Bitmap src = fetch("https://www.google.com/s2/favicons?domain=" + site + "&sz=128");
+        Bitmap src = fetch(ctx, "https://www.google.com/s2/favicons?domain=" + site + "&sz=128");
         if (src == null) return null;
         int r = Math.max(2, src.getWidth() / 20);
         b = Bitmap.createBitmap(src.getWidth() + 2 * r, src.getHeight() + 2 * r, Bitmap.Config.ARGB_8888);
@@ -262,7 +264,7 @@ public class Guide extends Activity {
         return b;
     }
 
-    private static Bitmap fetch(String url) {
+    private static Bitmap fetch(android.content.Context ctx, String url) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
@@ -271,6 +273,7 @@ public class Guide extends Activity {
             try (InputStream in = c.getInputStream()) { return BitmapFactory.decodeStream(in); }
         } catch (Exception e) {
             Log.e(BootReceiver.TAG, "guide: image " + url + ": " + e);
+            Report.failOnce(ctx, "image " + url, "guide-image-failed", "url", url, "error", String.valueOf(e));
             return null;
         } finally {
             if (c != null) c.disconnect();
@@ -287,6 +290,7 @@ public class Guide extends Activity {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
             Log.e(BootReceiver.TAG, "guide: open " + it + ": " + e);
+            Report.fail(this, "guide-open-failed", "url", it.optString("url"), "error", String.valueOf(e));
         }
     }
 }

@@ -71,10 +71,22 @@ public class TvLink extends Service {
     }
 
     private void listen() {
+        // Reported once per outage, not once per attempt (Report): set when the link goes down, cleared
+        // when it connects again.
+        long downSince = 0;
+        boolean wasConnected = false, refusedReported = false;
         while (running) {
             String token = Config.prefs(this).getString("hub_token", null);
-            if (token == null) { Log.e(TAG, "link: no hub token"); sleep(60_000); continue; }
+            if (token == null) {
+                Log.e(TAG, "link: no hub token");
+                Report.failOnce(this, "link-no-token", "link-no-token");
+                sleep(60_000);
+                continue;
+            }
             HttpURLConnection c = null;
+            boolean connected = false;
+            String why = null;
+            int refused = 0;
             try {
                 c = (HttpURLConnection) new URL(Config.HUB + "/api/tv/stream").openConnection();
                 c.setRequestProperty("X-Hub-Token", token);
@@ -82,9 +94,21 @@ public class TvLink extends Service {
                 c.setConnectTimeout(15_000);
                 // The hub pings every 25s; a minute of nothing is a dead socket.
                 c.setReadTimeout(60_000);
-                if (c.getResponseCode() != 200) throw new Exception("stream " + c.getResponseCode());
+                int code = c.getResponseCode();
+                if (code != 200) {
+                    if (code < 500) refused = code;
+                    throw new Exception("HTTP " + code);
+                }
                 Log.i(TAG, "link: connected");
+                connected = true;
                 backoff = 1000;
+                if (downSince > 0) Report.note(this, "link-restored", "down_s", (System.currentTimeMillis() - downSince) / 1000);
+                downSince = 0;
+                wasConnected = true;
+                refusedReported = false;
+                // The hub answers again: send what was held while it did not.
+                Report.flush(this);
+                if (plays != null) plays.flush();
                 BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
                 String event = null, line;
                 while (running && (line = in.readLine()) != null) {
@@ -92,10 +116,28 @@ public class TvLink extends Service {
                     else if (line.startsWith("data:") && "cmd".equals(event)) handle(line.substring(5).trim(), token);
                     else if (line.isEmpty()) event = null;
                 }
+                why = "stream ended";
             } catch (Exception e) {
                 Log.w(TAG, "link: " + e);
+                why = String.valueOf(e);
             } finally {
                 if (c != null) c.disconnect();
+            }
+            if (running && downSince == 0) {
+                downSince = System.currentTimeMillis();
+                // A dropped socket usually heals by itself, so it is counted rather than raised; with the
+                // screen off it is standby, where the network goes down on purpose (docs/POWER.md), and
+                // is only noted.
+                if (refused == 0) {
+                    if (getSystemService(PowerManager.class).isInteractive())
+                        Report.warn(this, "link-down", "error", why, "was_connected", wasConnected || connected);
+                    else Report.note(this, "link-down", "error", why, "screen", "off");
+                }
+            }
+            // The hub refusing the app (a token it no longer takes) never heals by itself.
+            if (running && refused > 0 && !refusedReported) {
+                refusedReported = true;
+                Report.fail(this, "link-refused", "status", refused);
             }
             sleep(backoff);
             backoff = Math.min(backoff * 2, 60_000);
@@ -289,16 +331,22 @@ public class TvLink extends Service {
     }
 
     /** Posts the answer, retrying for about a quarter of a minute: an answer that never lands leaves the
-     *  caller timing out on a command that was done. */
+     *  caller timing out on a command that was done, so that is reported. */
     private void answer(String id, JSONObject result, String token) {
         for (long wait = 1000; ; wait *= 2) {
-            if (post(id, result, token)) return;
-            if (wait > 8000) { Log.e(TAG, "link: answer to " + id + " never landed"); return; }
+            String err = post(id, result, token);
+            if (err == null) return;
+            if (wait > 8000) {
+                Log.e(TAG, "link: answer to " + id + " never landed");
+                Report.fail(this, "answer-lost", "id", id, "error", err);
+                return;
+            }
             sleep(wait);
         }
     }
 
-    private boolean post(String id, JSONObject result, String token) {
+    /** Null once the hub has it; else what went wrong. */
+    private String post(String id, JSONObject result, String token) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(Config.HUB + "/api/tv/result").openConnection();
@@ -312,14 +360,15 @@ public class TvLink extends Service {
                 o.write(new JSONObject().put("id", id).put("result", result).toString().getBytes(StandardCharsets.UTF_8));
             }
             int code = c.getResponseCode();
-            if (code == 200) return true;
+            if (code == 200) return null;
             Log.w(TAG, "link: answer " + code);
+            return "HTTP " + code;
         } catch (Exception e) {
             Log.w(TAG, "link: answer failed " + e);
+            return String.valueOf(e);
         } finally {
             if (c != null) c.disconnect();
         }
-        return false;
     }
 
     private static void sleep(long ms) {
