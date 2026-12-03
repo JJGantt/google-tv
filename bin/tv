@@ -109,7 +109,22 @@ def serial():
         if not addr:
             continue
         run("connect", addr, check=False)
-        if run("-s", addr, "get-state", check=False).strip() == "device":
+        state = run("-s", addr, "get-state", check=False).strip()
+        if state in ("unauthorized", "offline", "authorizing"):
+            # The adb server can hold a TCP transport stuck in one of these while the TV itself is fine;
+            # `connect` then answers "already connected" and never redoes the handshake. Dropping the
+            # transport and connecting again clears it, and the recovery is reported as an occurrence.
+            run("disconnect", addr, check=False)
+            run("connect", addr, check=False)
+            for _ in range(6):
+                if (now := run("-s", addr, "get-state", check=False).strip()) == "device":
+                    subprocess.run([str(OPS), "occurrence", "google-tv",
+                                    f"adb transport to the TV was {state}; reconnected"], check=False,
+                                   capture_output=True, timeout=15)
+                    state = now
+                    break
+                time.sleep(0.5)
+        if state == "device":
             STATE.parent.mkdir(parents=True, exist_ok=True)
             STATE.write_text(addr)
             _serial = addr

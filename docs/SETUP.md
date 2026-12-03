@@ -43,3 +43,8 @@ current `ip:port` from the `_adb-tls-connect._tcp` mDNS announcement, and caches
 - Wireless debugging switched off (by hand, or possibly by a reboot or network change; unmeasured).
   Pairing survives; only the toggle has to come back.
 - "Revoke USB debugging authorizations" in Developer options also drops wireless pairings.
+- The adb server holding a stuck transport: `adb devices` lists the TV as `unauthorized` (or
+  `offline`) while the TV is fine, and `adb connect` answers "already connected" without redoing the
+  handshake. A disconnect and reconnect clears it. `bin/tv` does that by itself on any state other
+  than `device` and reports the recovery to the ops responder as the `google-tv` occurrence
+  "adb transport to the TV was … ; reconnected".
