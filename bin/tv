@@ -27,6 +27,10 @@ CONFIG = Path.home() / ".config" / "google-tv"
 # when TCL's standby mode is Network standby; docs/POWER.md.
 MAC_FILE = CONFIG / "mac"
 NETWORK_STANDBY = "tcl_sys_network_standby_enabled"
+# Idle auto-off: the screensaver starts after 10 min with no input, and the TV turns itself off 30 min
+# after that. A playing video holds the screen on, so neither runs during playback (docs/POWER.md).
+SCREEN_OFF_MS = "600000"
+SLEEP_MS = "1800000"
 STATE = Path.home() / ".cache" / "google-tv-addr"
 
 # com.tcl.tv.display.ITvDisplayManagerService transaction codes (decompiled
@@ -285,9 +289,15 @@ def power(state=None):
         # Remote power-on needs Network standby, the one mode that keeps Wi-Fi up in standby
         # (docs/POWER.md). Choosing another mode in the TV's menu turns it off with no sign, so it is
         # put back before every sleep and said so.
-        if sh("settings", "get", "system", NETWORK_STANDBY).strip() != "1":
-            sh("settings", "put", "system", NETWORK_STANDBY, "1")
-            print("network standby was off; turned it back on", file=sys.stderr)
+        # The idle auto-off lives in the same menus (Screen saver, Put device to sleep) and is put back
+        # the same way.
+        for ns, key, want, what in (("system", NETWORK_STANDBY, "1", "network standby"),
+                                    ("system", "screen_off_timeout", SCREEN_OFF_MS, "screensaver delay"),
+                                    ("secure", "sleep_timeout", SLEEP_MS, "idle auto-off")):
+            had = sh("settings", "get", ns, key).strip()
+            if had != want:
+                sh("settings", "put", ns, key, want)
+                print(f"{what} was {had}; put it back to {want}", file=sys.stderr)
         sh("input", "keyevent", "KEYCODE_SLEEP")
         time.sleep(1)
     elif state is not None:

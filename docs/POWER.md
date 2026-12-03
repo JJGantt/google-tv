@@ -60,7 +60,25 @@ Each test turned the TV off over adb, waited 60s or more in standby, then tried 
 The longest standby tested was a few minutes. Whether Wake-on-LAN still works after hours in
 standby (the overnight case) is not yet measured: TODO.md.
 
-## Inactivity auto-off
+## Idle auto-off (the screensaver)
+
+When nothing is playing, the screensaver starts after **10 minutes** with no input (system
+`screen_off_timeout` 600000), and the TV turns itself off **30 minutes** after that (secure
+`sleep_timeout` 1800000; the menu's Screen saver > "Put device to sleep"). Both count only while
+nothing holds the screen on, and a playing video does, so a sleep video is never cut off. Pausing or
+the video ending starts the clock again.
+
+Measured 2026-12-03 with both shortened (1 min and 3 min): idle on the home screen, the screensaver
+started at 1 min and the TV went to standby 3 min later. A video playing for 5 min with no input kept
+it Awake throughout, and after a pause it went screensaver at 1 min and standby 3 min after that. So
+`sleep_timeout` counts from the screensaver starting (equivalently, from the last input plus the
+screensaver delay), not from the last input alone. A screen held on by the companion app's hub view
+never times out this way; the 4-hour auto-off below still applies to it.
+
+The menu can change either value, so `bin/tv power off` puts both back, along with Network standby,
+before every remote power-off and says so on stderr.
+
+## Inactivity auto-off (4 hours)
 
 The TV turns itself off after **4 hours with no remote input**, even while video plays, so falling
 asleep with it on does not leave it on all night. This is Android's attentive timeout, secure
@@ -68,7 +86,7 @@ asleep with it on does not leave it on all night. This is Android's attentive ti
 Power & Energy > Energy saver "turn off" choice (Never / 4 / 6 / 8 hours, read from the decompiled
 `TvSettings.apk`). The framework shows a 30s warning first (`mAttentiveWarningDurationConfig`).
 
-`sleep_timeout` (about 12h here) is NOT this: it only counts while nothing holds a wake lock, and a
+`sleep_timeout` (the idle auto-off above) is NOT this: it only counts while nothing holds a wake lock, and a
 playing video holds one, so it never fires during playback. `-1` in `attentive_timeout` means never.
 
 It fires overnight: on 2026-11-07 at 03:51 ET, about four hours after a video ended into the
