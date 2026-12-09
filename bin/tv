@@ -102,6 +102,25 @@ def discover():
 _serial = None
 
 
+def report(what):
+    """A recovery bin/tv made by itself, counted at the ops responder as a `google-tv` occurrence."""
+    subprocess.run([str(OPS), "occurrence", "google-tv", what], check=False, capture_output=True, timeout=15)
+
+
+_restarted = False
+
+
+def restart_server():
+    """Restart the adb server once per run, so this process starts the new one. False if already done."""
+    global _restarted
+    if _restarted:
+        return False
+    _restarted = True
+    run("kill-server", check=False)
+    run("start-server", check=False)
+    return True
+
+
 def serial():
     """Connect if needed and return the adb serial for the TV, once per run: each check costs two adb
     round trips, about a second on the Pi."""
@@ -112,7 +131,15 @@ def serial():
     for addr in (cached, *discover()):
         if not addr:
             continue
-        run("connect", addr, check=False)
+        out = run("connect", addr, check=False)
+        if "No route to host" in out and sys.platform == "darwin" and restart_server():
+            # macOS decides Local Network access by the process that started the adb server, which
+            # stays in the background serving every later caller. A server started by a process
+            # without that permission answers "No route to host" for the TV while the network is
+            # fine; a server started by this caller gets this caller's permission.
+            out = run("connect", addr, check=False)
+            if "No route to host" not in out:
+                report("adb server had no Local Network access; restarted it")
         state = run("-s", addr, "get-state", check=False).strip()
         if state in ("unauthorized", "offline", "authorizing"):
             # The adb server can hold a TCP transport stuck in one of these while the TV itself is fine;
@@ -122,9 +149,7 @@ def serial():
             run("connect", addr, check=False)
             for _ in range(6):
                 if (now := run("-s", addr, "get-state", check=False).strip()) == "device":
-                    subprocess.run([str(OPS), "occurrence", "google-tv",
-                                    f"adb transport to the TV was {state}; reconnected"], check=False,
-                                   capture_output=True, timeout=15)
+                    report(f"adb transport to the TV was {state}; reconnected")
                     state = now
                     break
                 time.sleep(0.5)

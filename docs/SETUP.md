@@ -48,3 +48,11 @@ current `ip:port` from the `_adb-tls-connect._tcp` mDNS announcement, and caches
   handshake. A disconnect and reconnect clears it. `bin/tv` does that by itself on any state other
   than `device` and reports the recovery to the ops responder as the `google-tv` occurrence
   "adb transport to the TV was … ; reconnected".
+- On the Mac, an adb server without Local Network access: `adb connect` answers `No route to host`
+  while the TV is on the network (the Pi reaches it; `nc` from the Mac connects). macOS grants Local
+  Network access by the process that started the adb server, and `adb` itself is not in System
+  Settings › Local Network, so a server started from a process tree without it (a session's shell
+  under the orchestrator's tmux, the system python) fails every later caller, home-agent included.
+  `bin/tv` restarts the server once, so the new one is its own caller's, and reports the recovery as
+  the `google-tv` occurrence "adb server had no Local Network access; restarted it". home-agent
+  (node, allowed) gets a working server this way; a Mac session's shell does not.
