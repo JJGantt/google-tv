@@ -106,7 +106,8 @@ purchase.
 stopped, and nothing starts until OK is pressed. So `bin/tv check` with `play` 1 (every open's
 follow-up, and `media play`) waits up to 6 s for sound from a YouTube in front, then presses OK once
 and waits again; the press shows as `pressed: "select"` in the result. Six seconds, not at once,
-because OK on a video that is already starting pauses it.
+because OK on a video that is already starting pauses it. Any other app in front gets the whole wait
+with no press.
 
 **A Cast session takes the screen back.** While a video cast from a phone is playing in YouTube,
 covering YouTube makes the Cast receiver (`com.google.android.apps.mediashell`) relaunch it about a

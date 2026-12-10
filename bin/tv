@@ -133,10 +133,10 @@ def serial():
             continue
         out = run("connect", addr, check=False)
         if "No route to host" in out and sys.platform == "darwin" and restart_server():
-            # macOS decides Local Network access by the process that started the adb server, which
-            # stays in the background serving every later caller. A server started by a process
-            # without that permission answers "No route to host" for the TV while the network is
-            # fine; a server started by this caller gets this caller's permission.
+            # On the Mac, an adb server whose connection to the TV ended (the TV turned off or left
+            # the network) answers "No route to host" for the TV from then on, even once the TV is
+            # back; a freshly started server reaches it at once (docs/SETUP.md). A server started by
+            # a process without Local Network access fails the same way from the start.
             out = run("connect", addr, check=False)
             if "No route to host" not in out:
                 report("adb server had no Local Network access; restarted it")
@@ -642,6 +642,10 @@ def check(apple="0", play="0", wait="0", delay="0"):
         key("select")
         out["pressed"] = "select"
         pkg, flowing = wait_for_sound(max(float(wait) - first, YOUTUBE_AFTER_PRESS))
+    elif not flowing and float(wait) > first:
+        # Every other app gets the rest of `wait`: Max resuming a part-watched film starts its sound
+        # 10-20 s after the open, well past the YouTube press point.
+        pkg, flowing = wait_for_sound(float(wait) - first)
     print(json.dumps({**out, "foreground": pkg, "playing": flowing}))
 
 

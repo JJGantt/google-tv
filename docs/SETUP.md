@@ -48,11 +48,16 @@ current `ip:port` from the `_adb-tls-connect._tcp` mDNS announcement, and caches
   handshake. A disconnect and reconnect clears it. `bin/tv` does that by itself on any state other
   than `device` and reports the recovery to the ops responder as the `google-tv` occurrence
   "adb transport to the TV was … ; reconnected".
-- On the Mac, an adb server without Local Network access: `adb connect` answers `No route to host`
-  while the TV is on the network (the Pi reaches it; `nc` from the Mac connects). macOS grants Local
-  Network access by the process that started the adb server, and `adb` itself is not in System
-  Settings › Local Network, so a server started from a process tree without it (a session's shell
-  under the orchestrator's tmux, the system python) fails every later caller, home-agent included.
-  `bin/tv` restarts the server once, so the new one is its own caller's, and reports the recovery as
-  the `google-tv` occurrence "adb server had no Local Network access; restarted it". home-agent
-  (node, allowed) gets a working server this way; a Mac session's shell does not.
+- On the Mac, an adb server that cannot reach the TV: `adb connect` answers `No route to host` while
+  the TV is on the network (the Pi reaches it; `nc` from the Mac connects), and a newly started
+  server connects at once. It happens two ways. Usually the server's connection to the TV ended
+  (the TV turned off or dropped off Wi-Fi, logged as `connection terminated: read failed` in
+  `$TMPDIR/adb.*.log`), and that server never reaches the TV again, even once it is back. Every
+  server in that log whose connection ended needed a restart the next time the TV was used, so most
+  TV off/on cycles on the Mac cost one restart. Less often, the server was started by a process
+  without Local Network access (`adb` itself is not in System Settings › Local Network, so a
+  session's shell under the orchestrator's tmux, or the system python, starts one that fails every
+  later caller). Either way `bin/tv` restarts the server once, so the new one is its own caller's,
+  and reports the recovery as the `google-tv` occurrence "adb server had no Local Network access;
+  restarted it", watched at 8 a day. home-agent (node, allowed) gets a working server this way; a
+  Mac session's shell does not.

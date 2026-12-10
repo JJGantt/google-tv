@@ -49,5 +49,7 @@ own `~/.config/google-tv/`, docs/SETUP.md).
 
 Every setter prints the value read back from the TV afterwards, never the value requested.
 
+Tests (no TV needed): `python3 -m unittest discover tests`.
+
 The TV is the bedroom TV: anything that lights the screen or makes sound wakes whoever is asleep.
 Test visible changes only when that is wanted.
